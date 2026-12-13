@@ -2,12 +2,16 @@ import os
 import tempfile
 
 import streamlit as st
+from langchain_classic.retrievers.ensemble import EnsembleRetriever
 from langchain_community.docstore.document import Document
 from langchain_community.document_loaders import PyPDFLoader
+from langchain_community.retrievers import BM25Retriever
 from langchain_community.vectorstores import FAISS
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from llama_cpp import Llama
+from sentence_transformers import CrossEncoder
+import time
 
 
 def app():
@@ -17,11 +21,16 @@ def app():
         st.session_state.embedding_model = None
     if "download_models" not in st.session_state:
         st.session_state.download_models = []
+    if 'reranker' not in st.session_state:
+        st.session_state.reranker = None
 
-    st.session_state.splitter = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=200)
+    st.session_state.splitter = RecursiveCharacterTextSplitter(chunk_size=900, chunk_overlap=250)
 
     Load_Embedding_Model = st.sidebar.button(
         "Load Embedding Model"
+    )
+    Reranker = st.sidebar.button(
+        "Load Reranker"
     )
 
     if Load_Embedding_Model:
@@ -31,6 +40,13 @@ def app():
         encode_kwargs={"normalize_embeddings": True}
     )
         st.sidebar.success("Model loaded successfully!")
+
+    if Reranker:
+        st.session_state.reranker = CrossEncoder(
+        "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        device="cpu"       
+)
+        st.sidebar.success("Model Loaded Successfully")
 
     model_folder_path = r".\model"
     st.session_state.download_models = os.listdir(model_folder_path)
@@ -63,7 +79,12 @@ def app():
                     st.session_state.llm = Llama(
                         model_path=model_path,
                         n_ctx=2048,
+                        n_threads=5,
+                        n_threads_batch=5,
+                        n_batch=222,
+                        
                         n_gpu_layers=0,
+                        use_mmap=True,
                         verbose=False
                     )
 
@@ -89,25 +110,55 @@ def app():
                             pg = st.session_state.splitter.split_text(doc.page_content)
 
                             for doc_pg in pg:
-                                doc_store = Document(page_content=doc_pg + "page_number" + str(doc.metadata['page']))
+                                doc_store = Document(page_content=doc_pg +  " ** page_number_of_document **  " + str(doc.metadata['page']))
                                 doc_list.append(doc_store)
                         st.write("Embedding Start")
                         vector_db = FAISS.from_documents(doc_list,embedding=st.session_state.embedding_model)
                         st.write("EmbeddingCreated")
-                        retriever = vector_db.as_retriever(search_type="similarity",
-                            search_kwargs={"k": 5})
+                        retriever = vector_db.as_retriever(search_type="mmr",
+                            search_kwargs={"k": 2,"fetch_k":5})
+                        bm25_retriever = BM25Retriever.from_documents(doc_list)
+                        bm25_retriever.k = 2
+                        retrieverz = EnsembleRetriever(
+                        retrievers=[retriever, bm25_retriever],
+                        weights=[0.5, 0.5]
+)
+                        
                         user_input = st.text_input("",placeholder="Write Question")
+                        start = time.perf_counter()
                         if user_input:
-                            chain = retriever.invoke(user_input)
-                            strs = "\n\n".join(d.page_content for d in chain)
-                            st.write(strs)
+                            chain = retrieverz.invoke(user_input)
+
+                            pairs = [
+                                (user_input, doc.page_content)
+                                for doc in chain
+                                                ]
+                            
+                            scores = st.session_state.reranker.predict(pairs)
+
+                            high_rank = [
+                                ((scores[i]) , chain[i].page_content)
+                                for i in range(len(chain))]
+                            
+                            sorts = sorted(high_rank,reverse=True)
+                            only_two = []
+                            for i in sorts[:2]:
+                                only_two.append(i[1])
+
+                            
+                            # strs = "\n\n".join(
+                            #             doc.page_content for doc in only_two
+                            #         )
+                            st.write(only_two)
                             
                             response = st.session_state.llm.create_chat_completion(
                                     messages=[
                                         {
                                             "role": "system",
                                             "content": """You are a helpful RAG assistant. Answer the user's question using only the provided document context. Do not use outside knowledge or make up information."
-                                            Keep answers clear, accurate, and concise."""
+                                            Keep answers clear, accurate, and concise.
+                                            
+                                            AT LAST GIVE DOCUMENT PAGE NUMBER FROM WHERE YOU GIVE ANSWER"""
                                         },
                                         {
                                             "role": "user",
@@ -115,13 +166,16 @@ def app():
                                             Question: {user_input}
 
                                             Document Context:
-                                            {strs}
+                                            {only_two}
                                             """
                                         }
                                     ],
                                     temperature=0.3
                                 )
+                            close = time.perf_counter() - start
+                            st.write("Worked:", round(close, 2), "seconds")
                             st.write(response['choices'][0]['message']['content'])
+
 
 
                     finally:

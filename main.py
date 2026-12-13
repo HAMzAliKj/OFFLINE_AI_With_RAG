@@ -47,6 +47,7 @@ def app():
             "Qwen2.5-3B-Instruct",
             "smollm2-1.7b-instruct",
             "Llama-3.2-1B-Instruct",
+            "Ornith-1.5-9B"
         ),
         index=None,
     )
@@ -68,32 +69,12 @@ def app():
             "bartowski/Llama-3.2-1B-Instruct-GGUF",
             "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
         ],
+        "Ornith-1.5-9B" : [
+            "ornith-ai/Ornith-1.5-9B-GGUF",
+            "Ornith-1.5-9B-Q4_K_M.gguf"
+        ]
     }
 
-
-    # model_folder_path = r".\model"
-    # st.session_state.download_models = os.listdir(model_folder_path)
-
-    # if st.session_state.select_llm_models == None:
-    #     st.sidebar.warning("Please select a model to download.")
-    # else:
-    #     print(st.session_state.select_llm_models)
-
-    # if st.session_state.select_llm_models in models_names:
-    #     if (
-    #         models_names[st.session_state.select_llm_models][1]
-    #         in st.session_state.download_models
-    #     ):
-    #         st.sidebar.write("Model already downloaded:", st.session_state.select_llm_models)
-    #     else:
-    #         model_path = hf_hub_download(
-    #             repo_id=models_names[st.session_state.select_llm_models][0],
-    #             filename=models_names[st.session_state.select_llm_models][1],
-    #             local_dir=r".\model",
-    #         )
-
-
-    # -------------------------------------------------------------------
 
     def download_model_worker(repo_id, filename, model_path, state):
 
@@ -113,7 +94,7 @@ def app():
                 url,
                 headers=headers,
                 stream=True,
-                timeout=(20, 60)
+                timeout=(20, 400)
             ) as response:
 
                 response.raise_for_status()
@@ -253,7 +234,7 @@ def app():
 
         elif job["status"] == "completed":
 
-            st.success("Model downloaded successfully!")
+            st.success("Model downloaded successfully! Reload app to use it")
 
             st.session_state.download_models = os.listdir(
                 r".\model"
