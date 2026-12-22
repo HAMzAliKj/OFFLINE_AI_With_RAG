@@ -284,7 +284,7 @@ def app():
 
                 st.session_state.llm = Llama(
                     model_path=model_path,
-                    n_ctx=2048,
+                    n_ctx=10048,
                     n_gpu_layers=0,
                     verbose=False
                 )

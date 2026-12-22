@@ -12,6 +12,16 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from llama_cpp import Llama
 from sentence_transformers import CrossEncoder
 import time
+import os
+from dotenv import load_dotenv
+from groq import Groq
+import rag_embedding_model_select
+
+
+load_dotenv()
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+client = Groq()
+st.session_state.client = client 
 
 
 def app():
@@ -23,11 +33,26 @@ def app():
         st.session_state.download_models = []
     if 'reranker' not in st.session_state:
         st.session_state.reranker = None
+    if "Select_Embedding_Model" not in st.session_state:
+        st.session_state.Select_Embedding_Model = None
 
-    st.session_state.splitter = RecursiveCharacterTextSplitter(chunk_size=900, chunk_overlap=250)
+    st.session_state.splitter = RecursiveCharacterTextSplitter(chunk_size=2500, chunk_overlap=0,separators=["\n\n"])
 
-    Load_Embedding_Model = st.sidebar.button(
-        "Load Embedding Model"
+    st.session_state.Select_Embedding_Model = st.sidebar.selectbox(
+    "DOWNLOAD LARGE EMBEDDING MODELS",
+    (
+        "Bge-Base-Large",
+        "Bge-Small-Embedding"
+    ),
+    key="embedding_model_selector",
+    index=None
+)
+    if st.session_state.Select_Embedding_Model is not None:
+        rag_embedding_model_select.download_bar()
+
+
+    Load_Embedding_Model = st.button(
+        "Load Your Embedding Model"
     )
     Reranker = st.sidebar.button(
         "Load Reranker"
@@ -35,7 +60,7 @@ def app():
 
     if Load_Embedding_Model:
         st.session_state.embedding_model = HuggingFaceEmbeddings(
-        model_name="models/embedding-model",
+        model_name=r"models\Bge-Small-Embedding",
         model_kwargs={"local_files_only": True},
         encode_kwargs={"normalize_embeddings": True}
     )
@@ -78,7 +103,7 @@ def app():
 
                     st.session_state.llm = Llama(
                         model_path=model_path,
-                        n_ctx=2048,
+                        n_ctx=10008,
                         n_threads=5,
                         n_threads_batch=5,
                         n_batch=222,
@@ -115,13 +140,13 @@ def app():
                         st.write("Embedding Start")
                         vector_db = FAISS.from_documents(doc_list,embedding=st.session_state.embedding_model)
                         st.write("EmbeddingCreated")
-                        retriever = vector_db.as_retriever(search_type="mmr",
-                            search_kwargs={"k": 2,"fetch_k":5})
+                        retriever = vector_db.as_retriever(search_type="similarity",
+                            search_kwargs={"k": 3})
                         bm25_retriever = BM25Retriever.from_documents(doc_list)
-                        bm25_retriever.k = 2
+                        bm25_retriever.k = 3
                         retrieverz = EnsembleRetriever(
                         retrievers=[retriever, bm25_retriever],
-                        weights=[0.5, 0.5]
+                        weights=[0.7, 0.3]
 )
                         
                         user_input = st.text_input("",placeholder="Write Question")
@@ -145,10 +170,6 @@ def app():
                             for i in sorts[:2]:
                                 only_two.append(i[1])
 
-                            
-                            # strs = "\n\n".join(
-                            #             doc.page_content for doc in only_two
-                            #         )
                             st.write(only_two)
                             
                             response = st.session_state.llm.create_chat_completion(
