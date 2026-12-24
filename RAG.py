@@ -35,8 +35,11 @@ def app():
         st.session_state.reranker = None
     if "Select_Embedding_Model" not in st.session_state:
         st.session_state.Select_Embedding_Model = None
+    if "small_splitter" not in st.session_state : 
+        st.session_state.small_splitter = ""
 
     st.session_state.splitter = RecursiveCharacterTextSplitter(chunk_size=2500, chunk_overlap=0,separators=["\n\n"])
+    st.session_state.small_splitter = RecursiveCharacterTextSplitter(chunk_size=600,chunk_overlap=150)
 
     st.session_state.Select_Embedding_Model = st.sidebar.selectbox(
     "DOWNLOAD LARGE EMBEDDING MODELS",
@@ -68,8 +71,9 @@ def app():
 
     if Reranker:
         st.session_state.reranker = CrossEncoder(
-        "cross-encoder/ms-marco-MiniLM-L-6-v2",
-        device="cpu"       
+        r".\reranker",
+        device="cpu",
+        local_files_only = True   
 )
         st.sidebar.success("Model Loaded Successfully")
 
@@ -154,23 +158,34 @@ def app():
                         if user_input:
                             chain = retrieverz.invoke(user_input)
 
-                            pairs = [
-                                (user_input, doc.page_content)
-                                for doc in chain
-                                                ]
-                            
-                            scores = st.session_state.reranker.predict(pairs)
+                            def reranker_get_top(question , iteration):
+                                pairs = [
+                                    (question,i.page_content)
+                                    for i in iteration
+                                ]
+                                scores = st.session_state.reranker.predict(pairs)
+                                high_rank = [
+                                    (scores[i],iteration[i])
+                                    for i in range(len(iteration))
+                                ]
+                                sorts = sorted(high_rank,reverse=True)
+                                only_two = []
+                                for i in sorts[:2]:
+                                    only_two.append(i[1])
 
-                            high_rank = [
-                                ((scores[i]) , chain[i].page_content)
-                                for i in range(len(chain))]
-                            
-                            sorts = sorted(high_rank,reverse=True)
-                            only_two = []
-                            for i in sorts[:2]:
-                                only_two.append(i[1])
+                                return only_two
 
-                            st.write(only_two)
+                            if "first_two" not in st.session_state:
+                                st.session_state.first_two = reranker_get_top(user_input,chain)
+                            st.write(st.session_state.first_two)
+                            # only_two = reranker_get_top(user_input,chain)
+
+                            st.write(st.session_state.first_two)
+                            if "second_top" not in st.session_state:
+                                st.session_state.second_top = reranker_get_top(user_input,st.session_state.first_two)
+                            st.write(st.session_state.second_top)
+
+                            
                             
                             response = st.session_state.llm.create_chat_completion(
                                     messages=[
@@ -187,7 +202,7 @@ def app():
                                             Question: {user_input}
 
                                             Document Context:
-                                            {only_two}
+                                            {st.session_state.second_top}
                                             """
                                         }
                                     ],
