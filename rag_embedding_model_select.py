@@ -14,26 +14,12 @@ import script
 def download_bar():
     if "Download_Embedding_Model" not in st.session_state:
         st.session_state.Download_Embedding_Model = []
-    # if "Select_Embedding_Model" not in st.session_state:
-    #     st.session_state.Select_Embedding_Model = None
     if "key_value_pair" not in st.session_state:
         st.session_state.key_value_pair = {}
 
     st.session_state.key_value_pair = {
         "Bge-Base-Large" : "BAAI/bge-base-en-v1.5"
     }
-
-
-
-    # st.session_state.Select_Embedding_Model = st.sidebar.selectbox(
-    #     "DOWNLOAD LARGE EMBEDDING MODELS",
-    #     (
-    #         "Bge-Base-Large",
-    #         "Bge-Small-Embedding"
-    #     ),
-    #     key="embedding_model_selectors",
-    #     index=None
-    # )
 
     st.session_state.Download_Embedding_Model = os.listdir(r".\models")
     progress_display = st.empty()
