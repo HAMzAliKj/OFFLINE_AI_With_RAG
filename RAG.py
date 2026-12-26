@@ -31,10 +31,23 @@ def app():
         st.session_state.embedding_model = None
     if "download_models" not in st.session_state:
         st.session_state.download_models = []
+
+    # Load Reranker Model At Start
     if 'reranker' not in st.session_state:
         st.session_state.reranker = None
+    st.session_state.reranker = CrossEncoder(
+            r".\reranker",
+            device="cpu",
+            local_files_only = True )
+
+    # Load Embedding Model At Once
     if "Select_Embedding_Model" not in st.session_state:
         st.session_state.Select_Embedding_Model = None
+    st.session_state.embedding_model = HuggingFaceEmbeddings(
+            model_name=r"models\Bge-Small-Embedding",
+            model_kwargs={"local_files_only": True},
+            encode_kwargs={"normalize_embeddings": True})
+    
     if "small_splitter" not in st.session_state : 
         st.session_state.small_splitter = ""
 
@@ -54,28 +67,28 @@ def app():
         rag_embedding_model_select.download_bar()
 
 
-    Load_Embedding_Model = st.button(
-        "Load Your Embedding Model"
-    )
-    Reranker = st.sidebar.button(
-        "Load Reranker"
-    )
+#     Load_Embedding_Model = st.button(
+#         "Load Your Embedding Model"
+#     )
+#     Reranker = st.sidebar.button(
+#         "Load Reranker"
+#     )
 
-    if Load_Embedding_Model:
-        st.session_state.embedding_model = HuggingFaceEmbeddings(
-        model_name=r"models\Bge-Small-Embedding",
-        model_kwargs={"local_files_only": True},
-        encode_kwargs={"normalize_embeddings": True}
-    )
-        st.sidebar.success("Model loaded successfully!")
+#     if Load_Embedding_Model:
+#         st.session_state.embedding_model = HuggingFaceEmbeddings(
+#         model_name=r"models\Bge-Small-Embedding",
+#         model_kwargs={"local_files_only": True},
+#         encode_kwargs={"normalize_embeddings": True}
+#     )
+#         st.sidebar.success("Model loaded successfully!")
 
-    if Reranker:
-        st.session_state.reranker = CrossEncoder(
-        r".\reranker",
-        device="cpu",
-        local_files_only = True   
-)
-        st.sidebar.success("Model Loaded Successfully")
+#     if Reranker:
+#         st.session_state.reranker = CrossEncoder(
+#         r".\reranker",
+#         device="cpu",
+#         local_files_only = True   
+# )
+#         st.sidebar.success("Model Loaded Successfully")
 
     model_folder_path = r".\model"
     st.session_state.download_models = os.listdir(model_folder_path)
